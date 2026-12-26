@@ -9,7 +9,7 @@ Event-driven systems deliver at least once; duplicate notification can create fa
 ## Decision
 
 Use Powertools DynamoDB idempotency with a stable key derived from schema family,
-finding ID, update time, and workflow status. Use on-demand billing, TTL, and
+finding ID, update time, workflow status, and triage decision. Use on-demand billing, TTL, and
 service-managed encryption. PITR is off by default because this is ephemeral state.
 
 ## Alternatives considered

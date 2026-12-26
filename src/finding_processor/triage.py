@@ -10,6 +10,9 @@ from pydantic import BaseModel, ConfigDict, field_validator
 from finding_processor.exceptions import ConfigurationError
 from finding_processor.models import DecisionType, NormalizedFinding, SeverityLabel, TriageDecision
 
+# Deny-list on purpose: an unfamiliar state must never hide a severe finding.
+INACTIVE_RECORD_STATES = frozenset({"ARCHIVED", "DELETED"})
+
 
 class TriagePolicy(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -41,7 +44,7 @@ def evaluate(finding: NormalizedFinding, policy: TriagePolicy) -> TriageDecision
     if (
         policy.require_active_record_state
         and finding.record_state
-        and finding.record_state.upper() not in {"ACTIVE", "NEW", "IN_PROGRESS"}
+        and finding.record_state.upper() in INACTIVE_RECORD_STATES
     ):
         return TriageDecision(decision=DecisionType.IGNORE, reason_code="INACTIVE_RECORD_STATE")
     if finding.severity_label in policy.escalate_severities:

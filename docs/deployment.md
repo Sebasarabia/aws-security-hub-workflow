@@ -36,6 +36,7 @@ python scripts/verify_deployment.py \
   --topic-arn <terraform-sns-topic-arn> \
   --rule-name security-hub-workflow-demo-ocsf-findings \
   --dlq-url <terraform-dlq-url> \
+  --failure-queue-url <terraform-processing-failures-queue-url> \
   --region us-east-1 \
   --schema-mode ocsf \
   --expect-no-subscriptions \
@@ -44,7 +45,14 @@ python scripts/verify_deployment.py \
 
 Pass the matching timeout, retention, retry, idempotency, log-level, or SNS KMS options
 when overriding their Terraform defaults. In `dual` mode, run the verifier once for each
-rule name; each rule must contain one of the two documented detail types.
+rule name; each rule must contain one of the two documented detail types. Add
+`--workflow-disabled` when `workflow_enabled = false`.
+
+Set `create_alarm_topic = true`, or point `alarm_action_arns` at an existing operations
+topic; otherwise alarms change state but notify nobody. Then subscribe a recipient to the
+`alarm_topic_arn` output, or to your existing topic, and confirm the subscription. The
+escalation topic cannot be reused with its default `alias/aws/sns` encryption, because
+CloudWatch cannot publish to it.
 
 If `sns_kms_key_arn` is set, its key policy must allow the processor role to generate
 data keys and decrypt. Terraform adds the exact symmetric data-key actions and
@@ -54,6 +62,17 @@ externally managed key policy. Amazon SNS supports symmetric KMS keys only.
 Adding `--expect-idempotency-record` after a deliberate synthetic Lambda invocation also
 confirms that the deployed concurrency store contains a record. The verifier does not
 create findings, publish events, invoke Lambda, or prove Security Hub delivery.
+
+## Upgrading from v0.1.0
+
+1. Pause routing so no finding arrives mid-upgrade. Version 0.1.0 has no setting for this:
+   run `aws events disable-rule --name <rule-name>` for each rule, then wait a few minutes
+   for running invocations to finish.
+2. Check out the new version, set `workflow_enabled = false`, run `make package`, review the
+   plan, and apply.
+3. Run the verifier with `--workflow-disabled`, then set `workflow_enabled = true` and apply.
+4. Version 0.1.0 ignored severe OCSF findings marked `In Progress`, `Unknown`, or `Other`.
+   They are not sent again unless they change, so review them in Security Hub.
 
 ## Team backend
 

@@ -69,3 +69,10 @@ def test_inactive_ignored_and_unsupported_policy() -> None:
                 "ignored_workflow_statuses": [],
             }
         )
+
+
+@pytest.mark.parametrize("state", ["IN_PROGRESS", "IN PROGRESS", "UNKNOWN", "OTHER", "SOMETHING_NEW"])
+def test_unfamiliar_state_never_hides_a_critical_finding(state: str) -> None:
+    policy = load_policy(ROOT / "config/triage-policy.json")
+    result = evaluate(finding(SeverityLabel.CRITICAL, record_state=state, workflow_status=state), policy)
+    assert result.decision is DecisionType.ESCALATE

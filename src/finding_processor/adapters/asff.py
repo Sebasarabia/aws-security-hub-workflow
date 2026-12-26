@@ -9,7 +9,7 @@ from typing import Any
 
 from finding_processor.exceptions import FindingValidationError
 from finding_processor.models import NormalizedFinding, SchemaFamily, SeverityLabel
-from finding_processor.sanitization import sanitize_resource_identifier, sanitize_text
+from finding_processor.sanitization import bounded_score, sanitize_resource_identifier, sanitize_text
 
 
 def _parse_time(value: object, field: str) -> datetime | None:
@@ -41,8 +41,7 @@ def adapt_asff(finding: Mapping[str, Any], *, event_time: object, event_region: 
     aliases = {"INFO": "INFORMATIONAL"}
     label = aliases.get(label, label)
     severity = SeverityLabel(label) if label in SeverityLabel._value2member_map_ else SeverityLabel.UNKNOWN
-    score_raw = severity_obj.get("Normalized")
-    score = float(score_raw) if isinstance(score_raw, int | float) else None
+    score = bounded_score(severity_obj.get("Normalized"))
     workflow = _mapping(finding.get("Workflow"))
     product = _mapping(finding.get("ProductFields"))
     resources = finding.get("Resources")

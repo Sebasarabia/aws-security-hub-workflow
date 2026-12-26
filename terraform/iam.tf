@@ -34,6 +34,12 @@ resource "aws_iam_role_policy" "processor" {
         Effect   = "Allow"
         Action   = "sns:Publish"
         Resource = aws_sns_topic.escalation.arn
+      },
+      {
+        Sid      = "RetainFailedEvents"
+        Effect   = "Allow"
+        Action   = "sqs:SendMessage"
+        Resource = aws_sqs_queue.processing_failures.arn
       }
       ], var.sns_kms_key_arn == null ? [] : [
       {

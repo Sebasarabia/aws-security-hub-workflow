@@ -8,9 +8,10 @@ from pathlib import Path
 
 import pytest
 
+from finding_processor import adapters
 from finding_processor.adapters import adapt_event
 from finding_processor.exceptions import FindingValidationError
-from finding_processor.models import SchemaFamily, SeverityLabel
+from finding_processor.models import NormalizedFinding, SchemaFamily, SeverityLabel
 
 ROOT = Path(__file__).parents[2]
 
@@ -144,3 +145,82 @@ def test_ocsf_missing_title_and_event_time() -> None:
     event["time"] = None
     with pytest.raises(FindingValidationError, match="envelope_invalid_field"):
         adapt_event(event)
+
+
+@pytest.mark.parametrize(
+    ("fields", "workflow_status", "record_state"),
+    [
+        ({"status": "In Progress"}, "IN_PROGRESS", "ACTIVE"),
+        ({"status": "In Process"}, "IN_PROGRESS", "ACTIVE"),
+        ({"status_id": 2}, "IN_PROGRESS", "ACTIVE"),
+        ({"status_id": 3, "status": "New"}, "SUPPRESSED", "ACTIVE"),
+        ({"status_id": "3.0000000000000001", "status": "New"}, "NEW", "ACTIVE"),
+        ({"status_id": 4}, "RESOLVED", "ACTIVE"),
+        ({"status_id": 5}, "ARCHIVED", "ARCHIVED"),
+        ({"status": "Archived"}, "ARCHIVED", "ARCHIVED"),
+        ({"status_id": 6}, "DELETED", "DELETED"),
+        ({"status_id": 0, "status": "Unknown"}, "UNKNOWN", "ACTIVE"),
+        ({"status_id": 0, "status": "Resolved"}, "UNKNOWN", "ACTIVE"),
+        ({"status_id": 99, "status": "Other"}, "OTHER", "ACTIVE"),
+        ({}, "NEW", "ACTIVE"),
+    ],
+)
+def test_ocsf_status_normalization(fields: dict, workflow_status: str, record_state: str) -> None:
+    event = fixture("fixtures/ocsf/high-severity.json")
+    finding = event["detail"]["findings"][0]
+    del finding["status"]
+    finding.update(fields)
+    result = adapt_event(event)
+    assert (result.workflow_status, result.record_state) == (workflow_status, record_state)
+
+
+@pytest.mark.parametrize(
+    ("fields", "label"),
+    [
+        ({"severity_id": 6}, SeverityLabel.CRITICAL),
+        ({"severity": "Fatal"}, SeverityLabel.CRITICAL),
+        ({"severity": "Unknown", "severity_id": 5}, SeverityLabel.CRITICAL),
+        ({"severity": "Critical", "severity_id": -1}, SeverityLabel.CRITICAL),
+        ({"severity": "Critical", "severity_id": 101}, SeverityLabel.CRITICAL),
+        ({"severity": "Low", "severity_id": 6}, SeverityLabel.CRITICAL),
+        ({"severity": "Critical", "severity_id": 1}, SeverityLabel.CRITICAL),
+        ({"severity_id": "5"}, SeverityLabel.CRITICAL),
+        ({"severity_id": "nan"}, SeverityLabel.UNKNOWN),
+        ({"severity_id": "inf"}, SeverityLabel.UNKNOWN),
+        ({"severity_id": 10**400}, SeverityLabel.UNKNOWN),
+        ({"severity_id": 4.7}, SeverityLabel.UNKNOWN),
+        ({"severity_id": True}, SeverityLabel.UNKNOWN),
+        ({"severity_id": 99}, SeverityLabel.UNKNOWN),
+    ],
+)
+def test_ocsf_severity_normalization(fields: dict, label: SeverityLabel) -> None:
+    event = fixture("fixtures/ocsf/high-severity.json")
+    finding = event["detail"]["findings"][0]
+    del finding["severity"], finding["severity_id"]
+    finding.update(fields)
+    assert adapt_event(event).severity_label is label
+
+
+@pytest.mark.parametrize("score", [-1, 101, 10**400, "70", True, None])
+def test_asff_unusable_score_keeps_finding(score: object) -> None:
+    event = fixture("fixtures/asff/high-severity.json")
+    event["detail"]["findings"][0]["Severity"] = {"Label": "CRITICAL", "Normalized": score}
+    result = adapt_event(event)
+    assert result.severity_label is SeverityLabel.CRITICAL
+    assert result.severity_score in {None, 70.0}
+
+
+def test_model_validation_failure_is_a_safe_rejection(monkeypatch: pytest.MonkeyPatch) -> None:
+    def invalid(finding: object, **kwargs: object) -> NormalizedFinding:
+        del finding, kwargs
+        return NormalizedFinding.model_validate({"title": "untrusted detail"})
+
+    monkeypatch.setattr(adapters, "adapt_ocsf", invalid)
+    with pytest.raises(FindingValidationError, match=r"^finding_failed_normalization$") as error:
+        adapt_event(fixture("fixtures/ocsf/high-severity.json"))
+    assert error.value.__cause__ is None
+
+
+def test_empty_findings_fixture_reaches_the_findings_check() -> None:
+    with pytest.raises(FindingValidationError, match="exactly_one_finding"):
+        adapt_event(fixture("fixtures/invalid/empty-findings.json"))

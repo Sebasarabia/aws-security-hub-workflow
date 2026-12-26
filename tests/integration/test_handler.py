@@ -117,3 +117,78 @@ def test_dynamodb_failure_is_application_failure(
 class FakeLambdaContext:
     def get_remaining_time_in_millis(self) -> int:
         return 30_000
+
+
+@pytest.mark.parametrize(
+    ("fields", "decision"),
+    [
+        ({"status": "In Progress", "status_id": 2}, "ESCALATE"),
+        ({"status": "Unknown", "status_id": 0}, "ESCALATE"),
+        ({"status": "Other", "status_id": 99}, "ESCALATE"),
+        ({"status": "Suppressed", "status_id": 3}, "IGNORE"),
+        ({"status": "Resolved", "status_id": 4}, "IGNORE"),
+        ({"status": "Archived", "status_id": 5}, "IGNORE"),
+    ],
+)
+def test_critical_ocsf_finding_by_status(fields: dict[str, Any], decision: str) -> None:
+    finding_event = event("fixtures/ocsf/high-severity.json")
+    finding = finding_event["detail"]["findings"][0]
+    finding.update(fields, severity="Critical", severity_id=5)
+    finding["finding_info"]["uid"] = f"synthetic-status-{fields['status_id']}"
+    result = process_event(finding_event, settings=settings(), sns_client=FakeSNS())
+    assert result["decision"] == decision
+
+
+def test_lone_surrogate_does_not_crash_processing() -> None:
+    finding_event = event("fixtures/ocsf/high-severity.json")
+    finding_event["detail"]["findings"][0]["finding_info"]["uid"] = "synthetic-\ud800"
+    result = process_event(finding_event, settings=settings(), sns_client=FakeSNS())
+    assert result["decision"] == "ESCALATE"
+
+
+@pytest.mark.parametrize(
+    ("failure", "counted"),
+    [(NotificationError("sns_publish_failed"), True), (RuntimeError("unrelated sns wording"), False)],
+)
+def test_notification_metric_uses_the_error_type(
+    monkeypatch: pytest.MonkeyPatch, failure: Exception, counted: bool
+) -> None:
+    emitted: list[str] = []
+    monkeypatch.setattr(handler, "metric", lambda name, *args: emitted.append(name))
+
+    def fail(*args: object) -> None:
+        raise failure
+
+    monkeypatch.setattr(handler, "evaluate", fail)
+    with pytest.raises(type(failure)):
+        process_event(event("fixtures/ocsf/high-severity.json"), settings=settings())
+    assert "ProcessingErrors" in emitted
+    assert ("NotificationFailures" in emitted) is counted
+
+
+@pytest.mark.parametrize("payload", [None, [], "text", 1])
+def test_non_object_event_is_rejected(payload: Any) -> None:
+    result = process_event(payload, settings=settings())
+    assert result == {"decision": "REJECT", "reason_code": "EVENT_NOT_OBJECT"}
+
+
+def test_changed_decision_is_not_a_duplicate() -> None:
+    finding_event = event("fixtures/ocsf/high-severity.json")
+    finding = finding_event["detail"]["findings"][0]
+    finding["finding_info"]["uid"] = "synthetic-changed-decision"
+    finding.update(severity="Low", severity_id=2)
+    assert process_event(finding_event, settings=settings(), sns_client=FakeSNS())["decision"] == "IGNORE"
+    finding.update(severity="Critical", severity_id=5)
+    assert process_event(finding_event, settings=settings(), sns_client=FakeSNS())["decision"] == "ESCALATE"
+    assert process_event(finding_event, settings=settings(), sns_client=FakeSNS())["decision"] == "DUPLICATE"
+
+
+def test_malformed_event_id_is_not_logged(caplog: pytest.LogCaptureFixture) -> None:
+    keys: list[object] = []
+    finding_event = event("fixtures/ocsf/high-severity.json")
+    finding_event["id"] = {"note": "untrusted id content"}
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(handler.logger, "append_keys", lambda **values: keys.append(values["correlation_id"]))
+        assert process_event(finding_event, settings=settings())["decision"] == "REJECT"
+    assert keys == ["INVALID"]
+    assert "untrusted id content" not in caplog.text

@@ -1,5 +1,14 @@
 # SPDX-License-Identifier: MIT-0
 mock_provider "aws" {
+  mock_data "aws_caller_identity" {
+    defaults = { account_id = "000000000000" }
+  }
+  mock_data "aws_partition" {
+    defaults = { partition = "aws" }
+  }
+  mock_resource "aws_kms_key" {
+    defaults = { arn = "arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000" }
+  }
   mock_resource "aws_iam_role" {
     defaults = { arn = "arn:aws:iam::000000000000:role/mock", id = "mock-role" }
   }
@@ -30,6 +39,11 @@ mock_provider "aws" {
 variables {
   # Mocked provider tests only require a deterministic local file for source_code_hash.
   lambda_package_path = "../config/triage-policy.json"
+  # Pin these so an ignored local *.auto.tfvars file cannot change the results.
+  finding_schema_mode = "ocsf"
+  workflow_enabled    = true
+  create_alarm_topic  = false
+  environment         = "demo"
 }
 
 run "default_ocsf_configuration" {
@@ -114,7 +128,7 @@ run "default_ocsf_configuration" {
   }
   assert {
     condition = (
-      length(jsondecode(aws_iam_role_policy.processor.policy).Statement) == 3 &&
+      length(jsondecode(aws_iam_role_policy.processor.policy).Statement) == 4 &&
       alltrue([for statement in jsondecode(aws_iam_role_policy.processor.policy).Statement : statement.Resource != "*"]) &&
       alltrue(flatten([
         for statement in jsondecode(aws_iam_role_policy.processor.policy).Statement : [
@@ -128,7 +142,8 @@ run "default_ocsf_configuration" {
     condition = (
       toset(jsondecode(aws_iam_role_policy.processor.policy).Statement[0].Action) == toset(["logs:CreateLogStream", "logs:PutLogEvents"]) &&
       toset(jsondecode(aws_iam_role_policy.processor.policy).Statement[1].Action) == toset(["dynamodb:DeleteItem", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]) &&
-      jsondecode(aws_iam_role_policy.processor.policy).Statement[2].Action == "sns:Publish"
+      jsondecode(aws_iam_role_policy.processor.policy).Statement[2].Action == "sns:Publish" &&
+      jsondecode(aws_iam_role_policy.processor.policy).Statement[3].Action == "sqs:SendMessage"
     )
     error_message = "Lambda IAM actions changed outside the reviewed least-privilege set."
   }
@@ -137,14 +152,111 @@ run "default_ocsf_configuration" {
       aws_cloudwatch_metric_alarm.lambda_errors.metric_name == "Errors" &&
       aws_cloudwatch_metric_alarm.lambda_throttles.metric_name == "Throttles" &&
       aws_cloudwatch_metric_alarm.dlq_visible.metric_name == "ApproximateNumberOfMessagesVisible" &&
-      aws_cloudwatch_metric_alarm.notification_failures.dimensions["service"] == "finding-processor"
+      aws_cloudwatch_metric_alarm.notification_failures.dimensions["service"] == "security-hub-workflow-demo-processor" &&
+      aws_lambda_function.processor.environment[0].variables["POWERTOOLS_SERVICE_NAME"] == aws_cloudwatch_metric_alarm.notification_failures.dimensions["service"]
     )
     error_message = "Required alarms or the Powertools service dimension are missing."
   }
   assert {
-    condition     = local.common_tags["Project"] == "aws-security-hub-workflow" && local.common_tags["ManagedBy"] == "Terraform"
+    condition     = local.common_tags["Project"] == var.project_name && local.common_tags["ManagedBy"] == "Terraform"
     error_message = "Required default tags are missing."
   }
+}
+
+run "failed_events_are_retained" {
+  command = apply
+  assert {
+    condition = (
+      aws_lambda_function_event_invoke_config.processor.destination_config[0].on_failure[0].destination == aws_sqs_queue.processing_failures.arn &&
+      aws_lambda_function_event_invoke_config.processor.maximum_retry_attempts == 2 &&
+      aws_sqs_queue.processing_failures.sqs_managed_sse_enabled &&
+      aws_cloudwatch_metric_alarm.processing_failures_visible.dimensions["QueueName"] == aws_sqs_queue.processing_failures.name
+    )
+    error_message = "Findings that exhaust Lambda retries must be retained, encrypted, and alarmed."
+  }
+}
+
+run "alarms_notify_configured_target" {
+  command = apply
+  variables { alarm_action_arns = ["arn:aws:sns:us-east-1:000000000000:ops-alerts"] }
+  assert {
+    condition = alltrue([
+      for alarm in [
+        aws_cloudwatch_metric_alarm.lambda_errors,
+        aws_cloudwatch_metric_alarm.lambda_throttles,
+        aws_cloudwatch_metric_alarm.dlq_visible,
+        aws_cloudwatch_metric_alarm.notification_failures,
+        aws_cloudwatch_metric_alarm.processing_failures_visible,
+        aws_cloudwatch_metric_alarm.failure_destination_errors,
+      ] : alarm.alarm_actions == var.alarm_action_arns
+    ])
+    error_message = "Every alarm must notify the configured target."
+  }
+}
+
+run "managed_alarm_topic" {
+  command = apply
+  variables { create_alarm_topic = true }
+  assert {
+    condition = (
+      aws_sns_topic.alarms[0].kms_master_key_id == aws_kms_key.alarms[0].arn &&
+      aws_kms_key.alarms[0].enable_key_rotation &&
+      contains(aws_cloudwatch_metric_alarm.lambda_errors.alarm_actions, aws_sns_topic.alarms[0].arn)
+    )
+    error_message = "Alarms must use the managed topic, encrypted with a rotating key."
+  }
+  assert {
+    condition = (
+      jsondecode(aws_kms_key.alarms[0].policy).Statement[1].Principal.Service == "cloudwatch.amazonaws.com" &&
+      jsondecode(aws_kms_key.alarms[0].policy).Statement[1].Condition.StringEquals["kms:EncryptionContext:aws:sns:topicArn"] == "arn:aws:sns:us-east-1:000000000000:security-hub-workflow-demo-alarms"
+    )
+    error_message = "CloudWatch may use the key only for the alarm topic."
+  }
+  assert {
+    condition = (
+      jsondecode(aws_sns_topic_policy.alarms[0].policy).Statement[0].Condition.StringEquals["aws:SourceAccount"] == "000000000000" &&
+      toset(jsondecode(aws_sns_topic_policy.alarms[0].policy).Statement[0].Condition.ArnEquals["aws:SourceArn"]) == toset([
+        for alarm in [
+          aws_cloudwatch_metric_alarm.lambda_errors,
+          aws_cloudwatch_metric_alarm.lambda_throttles,
+          aws_cloudwatch_metric_alarm.dlq_visible,
+          aws_cloudwatch_metric_alarm.notification_failures,
+          aws_cloudwatch_metric_alarm.processing_failures_visible,
+          aws_cloudwatch_metric_alarm.failure_destination_errors,
+        ] : "arn:aws:cloudwatch:us-east-1:000000000000:alarm:${alarm.alarm_name}"
+      ])
+    )
+    error_message = "Exactly this stack's alarms may publish to the alarm topic."
+  }
+}
+
+run "alarm_topic_is_optional" {
+  command = apply
+  assert {
+    condition     = length(aws_kms_key.alarms) == 0 && length(aws_sns_topic.alarms) == 0
+    error_message = "A billable key must not be created unless requested."
+  }
+}
+
+run "invalid_alarm_action" {
+  command = plan
+  variables { alarm_action_arns = ["ops@example.com"] }
+  expect_failures = [var.alarm_action_arns]
+}
+
+run "environments_have_separate_metrics" {
+  command = apply
+  variables { environment = "staging" }
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.notification_failures.dimensions["service"] == "security-hub-workflow-staging-processor"
+    error_message = "Each environment must use its own failure metric."
+  }
+}
+
+run "invalid_environment" {
+  command = plan
+  variables { environment = "Not Valid" }
+  expect_failures = [var.environment]
 }
 
 run "asff_compatibility" {
@@ -162,6 +274,15 @@ run "dual_teaching_mode" {
   assert {
     condition     = length(aws_cloudwatch_event_rule.findings) == 2
     error_message = "Dual mode must create separate OCSF and ASFF rules."
+  }
+}
+
+run "suspended_workflow" {
+  command = apply
+  variables { workflow_enabled = false }
+  assert {
+    condition     = alltrue([for rule in aws_cloudwatch_event_rule.findings : rule.state == "DISABLED"])
+    error_message = "Suspended workflows must retain disabled EventBridge rules."
   }
 }
 
@@ -189,10 +310,10 @@ run "existing_sns_kms_key" {
   }
   assert {
     condition = (
-      length(jsondecode(aws_iam_role_policy.processor.policy).Statement) == 4 &&
-      jsondecode(aws_iam_role_policy.processor.policy).Statement[3].Sid == "UseExistingSnsKey" &&
-      toset(jsondecode(aws_iam_role_policy.processor.policy).Statement[3].Action) == toset(["kms:Decrypt", "kms:GenerateDataKey", "kms:GenerateDataKeyWithoutPlaintext"]) &&
-      jsondecode(aws_iam_role_policy.processor.policy).Statement[3].Resource == var.sns_kms_key_arn
+      length(jsondecode(aws_iam_role_policy.processor.policy).Statement) == 5 &&
+      jsondecode(aws_iam_role_policy.processor.policy).Statement[4].Sid == "UseExistingSnsKey" &&
+      toset(jsondecode(aws_iam_role_policy.processor.policy).Statement[4].Action) == toset(["kms:Decrypt", "kms:GenerateDataKey", "kms:GenerateDataKeyWithoutPlaintext"]) &&
+      jsondecode(aws_iam_role_policy.processor.policy).Statement[4].Resource == var.sns_kms_key_arn
     )
     error_message = "Lambda must receive only the required permissions on the supplied SNS KMS key."
   }

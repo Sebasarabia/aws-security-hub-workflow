@@ -10,6 +10,7 @@ resource "aws_cloudwatch_event_rule" "findings" {
   name          = "${local.name}-${each.key}-findings"
   description   = "Routes ${upper(each.key)} findings to the validation processor"
   event_pattern = jsonencode(each.value)
+  state         = var.workflow_enabled ? "ENABLED" : "DISABLED"
 }
 
 resource "aws_cloudwatch_event_target" "processor" {
@@ -25,6 +26,13 @@ resource "aws_cloudwatch_event_target" "processor" {
     maximum_event_age_in_seconds = var.event_maximum_age_seconds
     maximum_retry_attempts       = var.event_retry_attempts
   }
+
+  # Deliver nothing until every failure path and permission is in place.
+  depends_on = [
+    aws_lambda_function_event_invoke_config.processor,
+    aws_lambda_permission.eventbridge,
+    aws_sqs_queue_policy.eventbridge_dlq,
+  ]
 }
 
 resource "aws_lambda_permission" "eventbridge" {
