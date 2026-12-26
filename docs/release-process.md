@@ -24,14 +24,15 @@ Before creating a tag:
 
 1. Refresh `docs/research-notes.md` against primary documentation.
 2. Resolve or explicitly defer open dependency and security alerts.
-3. Confirm `main` uses the protection in `docs/github-repository-settings.md`.
+3. Confirm `main` still requires pull requests and passing checks.
 4. Run `make check` in a clean supported environment.
 5. Run both local demos and inspect their sanitized output.
 6. Run `make package` twice from clean build directories and compare SHA-256 output.
 7. Confirm the worktree is clean and the exact release commit is on `origin/main`.
 8. Confirm no state, plans, `.tfvars`, credentials, build directories, or ZIP files are
    tracked.
-9. Prepare version-specific release notes and review them against the final diff.
+9. Move the `CHANGELOG.md` entries under the new version, update `pyproject.toml` and
+   `finding_processor.__version__`, and review the release notes against the final diff.
 
 ## Manual publication
 
@@ -58,7 +59,7 @@ tag rather than uploading an older local artifact.
 - Confirm GitHub displays MIT-0.
 - Confirm CodeQL and Scorecard remain enabled.
 - Re-run the source quick start in a fresh clone without AWS credentials.
-- Record the release URL and checksums in the audit report.
+- Add the package checksum to the GitHub Release if the Lambda ZIP is attached.
 
 Do not create an AWS deployment to validate release publication. Any later AWS sandbox
 validation is a separate, explicitly approved activity with its own plan and cleanup.

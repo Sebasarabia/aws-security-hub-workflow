@@ -7,6 +7,8 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from pydantic import ValidationError
+
 from finding_processor.adapters.asff import adapt_asff
 from finding_processor.adapters.ocsf import adapt_ocsf
 from finding_processor.exceptions import FindingValidationError
@@ -39,8 +41,12 @@ def adapt_event(event: Mapping[str, Any]) -> NormalizedFinding:
     event_time = event.get("time")
     region = event.get("region")
     detail_type = event.get("detail-type")
-    if detail_type == OCSF_DETAIL_TYPE:
-        return adapt_ocsf(finding, event_time=event_time, event_region=region)
-    if detail_type == ASFF_DETAIL_TYPE:
-        return adapt_asff(finding, event_time=event_time, event_region=region)
+    try:
+        if detail_type == OCSF_DETAIL_TYPE:
+            return adapt_ocsf(finding, event_time=event_time, event_region=region)
+        if detail_type == ASFF_DETAIL_TYPE:
+            return adapt_asff(finding, event_time=event_time, event_region=region)
+    except ValidationError:
+        # Suppress the cause: Pydantic errors embed the untrusted input value.
+        raise FindingValidationError("finding_failed_normalization") from None
     raise FindingValidationError("unknown_event_family")

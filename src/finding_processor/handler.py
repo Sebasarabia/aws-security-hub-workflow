@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Mapping
 from typing import Any
@@ -12,7 +13,7 @@ from aws_lambda_powertools.metrics import MetricUnit
 
 from finding_processor.adapters import adapt_event
 from finding_processor.config import Settings, load_settings
-from finding_processor.exceptions import FindingProcessorError, FindingValidationError
+from finding_processor.exceptions import FindingProcessorError, FindingValidationError, NotificationError
 from finding_processor.idempotency import LocalIdempotency, idempotency_key, run_with_powertools
 from finding_processor.models import DecisionType
 from finding_processor.notifications import build_notification, normalized_product, publish_notification
@@ -20,6 +21,7 @@ from finding_processor.observability import logger, metric, metrics
 from finding_processor.sanitization import mask_account_id
 from finding_processor.triage import evaluate, load_policy
 
+_EVENT_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 _sns = boto3.client("sns")
 _dynamodb = boto3.client("dynamodb")
 _local_idempotency = LocalIdempotency()
@@ -43,9 +45,13 @@ def process_event(
     sns_client: Any = None,
     lambda_context: Any = None,
 ) -> dict[str, Any]:
+    if not isinstance(event, Mapping):
+        metric("FindingsRejected")
+        return {"decision": "REJECT", "reason_code": "EVENT_NOT_OBJECT"}
     started = time.perf_counter()
-    event_id = str(event.get("id", "UNKNOWN"))[:64]
-    logger.append_keys(correlation_id=event_id)
+    event_id = event.get("id")
+    valid_id = isinstance(event_id, str) and _EVENT_ID.fullmatch(event_id)
+    logger.append_keys(correlation_id=event_id if valid_id else "INVALID")
     metric("FindingsReceived")
     if not _allowed_family(settings.finding_schema_mode, event.get("detail-type")):
         metric("FindingsRejected")
@@ -60,13 +66,13 @@ def process_event(
         def side_effect() -> dict[str, Any]:
             if decision.decision is DecisionType.ESCALATE:
                 if not settings.notification_topic_arn:
-                    raise FindingProcessorError("notification_topic_not_configured")
+                    raise NotificationError("notification_topic_not_configured")
                 publish_notification(
                     sns_client or _sns, settings.notification_topic_arn, build_notification(finding, decision)
                 )
             return result
 
-        key = idempotency_key(finding)
+        key = idempotency_key(finding, decision.decision)
         if settings.local_demo:
             result, duplicate = _local_idempotency.run(key, side_effect)
         else:
@@ -108,7 +114,7 @@ def process_event(
         return {"decision": "REJECT", "reason_code": str(exc).upper()}
     except Exception as exc:
         metric("ProcessingErrors")
-        if "sns" in str(exc).lower() or "notification" in str(exc).lower():
+        if isinstance(exc, NotificationError):
             metric("NotificationFailures")
         # Do not serialize exception text or a traceback: provider errors can contain
         # untrusted finding fragments. The stable class name is sufficient for routing.

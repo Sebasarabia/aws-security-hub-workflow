@@ -15,6 +15,8 @@ adapter. Only fields required for triage survive normalization. Control characte
 newlines are removed while Unicode is retained; lengths are bounded; accounts and
 resource/finding identifiers are masked or shortened. Raw events and full descriptions
 are not logged, notified, or copied to S3. Security Hub retains the underlying finding.
+The exception is failure handling: events that cannot be delivered or processed are kept
+whole in encrypted SQS queues for up to 14 days. Restrict `sqs:ReceiveMessage` on both.
 
 ## Triage, idempotency, and failures
 
@@ -22,14 +24,15 @@ The versioned policy yields a decision and machine reason code. Severity is a ro
 example, not organizational risk. Powertools creates concurrency-safe DynamoDB records
 from stable finding/update fields; TTL bounds ephemeral state. The table is not an audit
 database. EventBridge retries target delivery and sends exhausted delivery failures to
-the same-Region DLQ. A Lambda error after successful invocation is instead observed by
-Lambda error/custom metrics. Malformed input is `REJECT`, an intentional policy outcome
+the same-Region DLQ. An event that Lambda accepts but fails to process is
+retried twice, then retained in a separate processing-failures queue with its own alarm. Malformed input is `REJECT`, an intentional policy outcome
 can be `IGNORE`, and neither is silently converted into a processing failure.
 
 ## IAM, encryption, and notifications
 
 EventBridge Lambda permission and SQS policy are restricted to rule ARNs. The Lambda role
-has log-stream writes for its group, item operations for one table, publish to one topic,
+has log-stream writes for its group, item operations for one table, publish to one topic, send
+to one failure queue,
 and no affected-resource or IAM mutation permissions. Powertools emits custom metrics in
 Embedded Metric Format through the existing log stream, so the role does not need the
 otherwise wildcard-scoped `cloudwatch:PutMetricData` permission.
@@ -39,7 +42,8 @@ default. An existing customer-managed SNS key is optional. When supplied, Terraf
 the processor the exact symmetric data-key actions and `kms:Decrypt` only on that key;
 the operator must also maintain a compatible key policy. A CMK adds charges, policy and
 complexity, rotation/deletion lifecycle, and risk of making messages unavailable. No key
-is created just for appearance. SNS contains minimal operational context and no automatic
+is created just for appearance: the optional alarm topic has one because CloudWatch cannot
+use the AWS managed SNS key, and its policy admits only CloudWatch in the same account. SNS contains minimal operational context and no automatic
 subscription.
 
 S3 raw storage is excluded because it duplicates sensitive data without a v1 requirement.

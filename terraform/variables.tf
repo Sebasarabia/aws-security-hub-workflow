@@ -34,8 +34,8 @@ variable "environment" {
   type        = string
   default     = "demo"
   validation {
-    condition     = contains(["demo", "development", "test", "production"], var.environment)
-    error_message = "environment must be demo, development, test, or production."
+    condition     = can(regex("^[a-z][a-z0-9-]{1,15}$", var.environment))
+    error_message = "environment must be 2-16 lowercase letters, digits, or hyphens, starting with a letter."
   }
 }
 
@@ -47,6 +47,12 @@ variable "finding_schema_mode" {
     condition     = contains(["ocsf", "asff", "dual"], var.finding_schema_mode)
     error_message = "finding_schema_mode must be ocsf, asff, or dual."
   }
+}
+
+variable "workflow_enabled" {
+  description = "Whether EventBridge may route Security Hub findings to the processor. Disable to retain the stack without processing events."
+  type        = bool
+  default     = true
 }
 
 variable "lambda_package_path" {
@@ -123,6 +129,22 @@ variable "sns_kms_key_arn" {
   validation {
     condition     = var.sns_kms_key_arn == null || can(regex("^arn:[^:]+:kms:[^:]+:[0-9]{12}:key/", var.sns_kms_key_arn))
     error_message = "sns_kms_key_arn must be a KMS key ARN or null."
+  }
+}
+
+variable "create_alarm_topic" {
+  description = "Create an SNS topic for alarms, encrypted with a new customer managed KMS key that CloudWatch may use. The key has a monthly charge. Subscribe to the topic manually."
+  type        = bool
+  default     = false
+}
+
+variable "alarm_action_arns" {
+  description = "Existing action ARNs, usually SNS topics, notified when an alarm fires. Alarms notify nobody when this is empty and create_alarm_topic is false. A topic encrypted with alias/aws/sns cannot receive CloudWatch alarms."
+  type        = set(string)
+  default     = []
+  validation {
+    condition     = length(var.alarm_action_arns) <= 4 && alltrue([for arn in var.alarm_action_arns : can(regex("^arn:[^:]+:[a-z0-9-]+:", arn))])
+    error_message = "alarm_action_arns must contain at most four ARNs."
   }
 }
 

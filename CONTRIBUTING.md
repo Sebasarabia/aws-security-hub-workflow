@@ -17,7 +17,7 @@ commands are intentionally transparent:
 - `make markdown`: markdownlint-cli2.
 - `make check`: all non-deployment quality checks.
 
-Add behavior-focused tests. Never add real findings, accounts, credentials, state, plan
+Add behavior-focused tests and a line under "Unreleased" in `CHANGELOG.md`. Never add real findings, accounts, credentials, state, plan
 files, build archives, active deployment workflows, account-level service enablement,
 or remediation permissions. Update research notes when contracts or versions change.
 Do not run `terraform apply` as part of contribution validation.
