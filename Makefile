@@ -2,14 +2,14 @@
 PYTHON := .venv/bin/python
 RUFF := .venv/bin/ruff
 
-.PHONY: setup format lint typecheck test coverage package terraform-init terraform-fmt terraform-validate terraform-test security check markdown demo-local-ocsf demo-local-asff clean
+.PHONY: setup lock format lint typecheck test coverage package terraform-init terraform-fmt terraform-validate terraform-test security check markdown demo-local-ocsf demo-local-asff clean
 
 setup:
-	python3.13 -m venv .venv
-	$(PYTHON) -m pip install --upgrade pip
-	$(PYTHON) -m pip install -r requirements-dev.txt
-	$(PYTHON) -m pip install -e . --no-deps
-	$(PYTHON) -m pip check
+	uv sync --locked
+	uv pip check
+
+lock:
+	uv lock
 
 format:
 	$(RUFF) format src tests scripts
@@ -47,7 +47,9 @@ markdown:
 	npx --yes markdownlint-cli2@0.18.1 '**/*.md' '!**/.venv/**' '!**/.terraform/**'
 
 security:
-	$(PYTHON) -m pip_audit -r requirements.txt
+	mkdir -p build
+	uv export --locked --no-dev --no-emit-project --quiet --output-file build/requirements.txt
+	$(PYTHON) -m pip_audit --require-hashes --disable-pip -r build/requirements.txt
 	tflint --chdir=terraform --init --config="$(CURDIR)/.tflint.hcl"
 	tflint --chdir=terraform --recursive --config="$(CURDIR)/.tflint.hcl"
 	trivy config --exit-code 1 --severity HIGH,CRITICAL terraform

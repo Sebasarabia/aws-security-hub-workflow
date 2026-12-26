@@ -5,19 +5,23 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD="$ROOT/build"
 STAGE="$BUILD/lambda"
+REQUIREMENTS="$BUILD/requirements.txt"
 ZIP="$BUILD/finding-processor.zip"
 
 rm -rf "$STAGE" "$ZIP"
 mkdir -p "$STAGE"
-python3.13 -m pip install \
-  --requirement "$ROOT/requirements.txt" \
+# Install exactly what uv.lock records; every download must match its hash.
+uv export --project "$ROOT" --locked --no-dev --no-emit-project --quiet --output-file "$REQUIREMENTS"
+uv pip install \
+  --requirement "$REQUIREMENTS" \
+  --require-hashes \
   --target "$STAGE" \
-  --platform manylinux2014_aarch64 \
-  --implementation cp \
+  --python-platform aarch64-manylinux2014 \
   --python-version 3.13 \
-  --only-binary=:all: \
-  --no-compile \
-  --disable-pip-version-check
+  --only-binary :all: \
+  --link-mode copy
+# Console scripts are unused in Lambda and embed the build machine interpreter path.
+rm -rf "$STAGE/.lock" "$STAGE/bin"
 cp -R "$ROOT/src/finding_processor" "$STAGE/finding_processor"
 mkdir -p "$STAGE/config"
 cp "$ROOT/config/triage-policy.json" "$STAGE/config/triage-policy.json"

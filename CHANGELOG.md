@@ -17,6 +17,8 @@ Notable changes to this project. The format follows
 
 ### Changed
 
+- Python dependencies are locked with hashes in `uv.lock`; `uv` replaces `pip` and the
+  requirements files for setup and packaging.
 - Follow the [upgrade steps](docs/deployment.md#upgrading-from-v010) for v0.1.0 stacks.
 - `verify_deployment.py` requires `--failure-queue-url`.
 - The metric `service` dimension is now the function name, so deployments no longer share

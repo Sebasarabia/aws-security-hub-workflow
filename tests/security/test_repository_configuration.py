@@ -44,14 +44,11 @@ def test_terraform_does_not_enable_excluded_services_or_build_during_apply() -> 
 def test_release_version_and_clone_url_are_consistent() -> None:
     metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert metadata["project"]["version"] == __version__
-    runtime_pins = {
-        line.split("==", maxsplit=1)[0]: line
-        for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
-        if "==" in line and not line.startswith("#")
-    }
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    locked = {package["name"]: package["version"] for package in lock["package"]}
     for dependency in metadata["project"]["dependencies"]:
-        name = dependency.split("==", maxsplit=1)[0]
-        assert runtime_pins[name] == dependency
+        name, version = dependency.split("==", maxsplit=1)
+        assert locked[name] == version
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "github.com/Sebasarabia/aws-security-hub-workflow.git" in readme
     assert "github.com/OWNER/" not in readme
