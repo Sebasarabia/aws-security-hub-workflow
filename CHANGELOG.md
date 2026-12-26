@@ -6,6 +6,8 @@ Notable changes to this project. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-26
+
 ### Added
 
 - `workflow_enabled` keeps the stack deployed while EventBridge routing is off.
@@ -37,9 +39,10 @@ Notable changes to this project. The format follows
 - `verify_deployment.py` works in `dual` mode and no longer reports a package check that it
   did not run.
 
-## [0.1.0]
+## [0.1.0] - 2026-08-29
 
 Initial release. See the [release notes](docs/release-notes-v0.1.0.md).
 
-[Unreleased]: https://github.com/Sebasarabia/aws-security-hub-workflow/compare/v0.1.0...main
+[Unreleased]: https://github.com/Sebasarabia/aws-security-hub-workflow/compare/v0.2.0...main
+[0.2.0]: https://github.com/Sebasarabia/aws-security-hub-workflow/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Sebasarabia/aws-security-hub-workflow/releases/tag/v0.1.0

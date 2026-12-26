@@ -3,7 +3,7 @@
 SPDX-License-Identifier: MIT-0
 
 Initial verification: **2026-08-29**. Focused version/provider recheck:
-**2026-09-26**. These notes paraphrase the official sources listed at the end.
+**2026-12-26**. These notes paraphrase the official sources listed at the end.
 
 ## Terminology and event contracts
 
@@ -21,8 +21,8 @@ Initial verification: **2026-08-29**. Focused version/provider recheck:
 
 - Terraform current stable: **1.16.4**. Configuration range: `>= 1.10.0, < 2.0.0`.
   The lower bound retains native mocked-provider tests and is the tested policy floor.
-- HashiCorp AWS Provider current: **6.66.0**. Configuration range: `>= 6.54.0, < 7.0.0`;
-  the lockfile selects 6.66.0. Terraform 1.16.4 installed this signed release directly
+- HashiCorp AWS Provider current: **6.75.0**. Configuration range: `>= 6.54.0, < 7.0.0`;
+  the lockfile selects 6.75.0. Terraform 1.16.4 installed this signed release directly
   from the Registry during verification.
 - Lambda Python runtimes currently include stable Python 3.10 through 3.14. Python 3.15
   is public preview and is not covered by the Lambda SLA or Technical Support.
@@ -37,12 +37,12 @@ Initial verification: **2026-08-29**. Focused version/provider recheck:
 
 ## Terraform support
 
-AWS Provider 6.66.0 supports the standard resources used here:
+AWS Provider 6.75.0 supports the standard resources used here:
 `aws_cloudwatch_event_rule`, `aws_cloudwatch_event_target`, `aws_lambda_function`,
 `aws_lambda_function_event_invoke_config`, `aws_lambda_permission`, `aws_iam_role`, `aws_iam_role_policy`,
 `aws_dynamodb_table`, `aws_sns_topic`, `aws_sqs_queue`, `aws_sqs_queue_policy`,
 `aws_cloudwatch_log_group`, and `aws_cloudwatch_metric_alarm`. No unsupported
-resource is required. AWS Provider 6.66.0 also supports
+resource is required. AWS Provider 6.75.0 also supports
 `aws_securityhub_account_v2`, but it is deliberately excluded: Security Hub has an
 account/Regional lifecycle and cost boundary independent of this workflow, and
 destroying that Terraform resource disables Security Hub V2. The classic
@@ -77,11 +77,10 @@ GitHub recommends least-privilege explicit `GITHUB_TOKEN` permissions and comple
 commit-SHA pins because a full SHA is the immutable action reference. CI does not use
 `pull_request_target`, AWS credentials, or elevated fork permissions. Dependabot
 covers Actions, uv, and Terraform. A future deployment workflow should use OIDC and a protected
-environment; none is active in version 1.
+environment; none is active.
 
-As refreshed on 2026-09-26, the SHA-pinned actions are checkout 7.0.1, setup-python
-7.0.0, setup-terraform 4.0.1, setup-tflint 6.3.1, OpenSSF Scorecard 2.4.4, and CodeQL
-4.38.2. CodeQL v4 replaces the still-supported but December 2026-deprecated v3 line.
+Actions are pinned by commit SHA in the workflow files, which are the source of truth for
+their versions. CodeQL v4 replaces the v3 line deprecated in December 2026.
 Version comments match the immutable commits resolved from official GitHub release tags.
 Branch protection, secret scanning, push protection, Dependabot alerts/security updates,
 and private vulnerability reporting are enabled on the repository.
@@ -110,7 +109,7 @@ removes mutable action indirection and makes the consumed binary explicit.
 
 - [Terraform releases](https://releases.hashicorp.com/terraform/)
 - [AWS Provider Registry](https://registry.terraform.io/providers/hashicorp/aws/latest)
-- [AWS Provider 6.66.0 release](https://github.com/hashicorp/terraform-provider-aws/releases/tag/v6.66.0)
+- [AWS Provider 6.75.0 release](https://github.com/hashicorp/terraform-provider-aws/releases/tag/v6.75.0)
 - [Terraform `aws_securityhub_account_v2` resource](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/securityhub_account_v2)
 - [Terraform provider requirements and lockfiles](https://developer.hashicorp.com/terraform/language/providers/requirements)
 - [Terraform mocked tests](https://developer.hashicorp.com/terraform/language/tests/mocking)

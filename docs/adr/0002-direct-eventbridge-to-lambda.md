@@ -24,6 +24,7 @@ backpressure, multiple consumers, or explicit replay become requirements.
 ## Security implications
 
 Lambda invocation is restricted to each rule ARN; EventBridge DLQ writes are likewise
-source-restricted. Application failures are visible as Lambda errors, not target DLQ
-messages, because successful invocation delivery is distinct from function execution.
+source-restricted. Application failures do not reach the target DLQ, because successful
+invocation delivery is distinct from function execution. Since v0.2.0, events that exhaust
+their Lambda retries go to a separate processing-failures queue.
 

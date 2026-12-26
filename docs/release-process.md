@@ -3,12 +3,12 @@
 SPDX-License-Identifier: MIT-0
 
 Releases publish source and reproducibility evidence; they do not deploy AWS resources.
-There is intentionally no automatic deployment or release workflow in version 1.
+There is intentionally no automatic deployment or release workflow.
 
 ## Version policy
 
-The initial public reference release is `v0.1.0`. The Python project metadata uses
-`0.1.0`; Git tags add the conventional `v` prefix. Use semantic versioning as a
+The version lives in `pyproject.toml` and `finding_processor.__version__`; run `make lock`
+after changing it. Git tags add the conventional `v` prefix. Use semantic versioning as a
 communication tool:
 
 - Patch: compatible corrections and documentation improvements.
@@ -42,7 +42,7 @@ The maintainer performs these actions only after the reviewed change is merged:
 git switch main
 git pull --ff-only
 make check
-VERSION=v0.1.1 # Replace with the reviewed next version.
+VERSION=vX.Y.Z # Replace with the reviewed next version.
 git tag -a "$VERSION" -m "aws-security-hub-workflow $VERSION"
 git push origin "$VERSION"
 ```
