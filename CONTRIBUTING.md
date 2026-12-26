@@ -3,7 +3,9 @@
 Contributions are welcome through reviewed pull requests. By contributing, you agree
 that your contribution is licensed under MIT-0 and follows the code of conduct.
 
-Use Python 3.13. Run `make setup` once; it also runs `pip check` after installation. The
+Use Python 3.13 and [uv](https://docs.astral.sh/uv/). Run `make setup` once; it installs
+exactly what `uv.lock` records. After editing dependencies in `pyproject.toml`, run
+`make lock` and commit both files. The
 commands are intentionally transparent:
 
 - `make format`: Ruff formatting/fixes and `terraform fmt`.
