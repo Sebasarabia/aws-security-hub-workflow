@@ -24,5 +24,6 @@ Dual deployments can receive logically duplicated signals.
 
 ## Security implications
 
-Every event is revalidated regardless of source. Raw events are not retained or logged.
+Every event is revalidated regardless of source. Raw events are not logged. Only events
+that fail delivery or processing are retained, encrypted, for up to 14 days.
 

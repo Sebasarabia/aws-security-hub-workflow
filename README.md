@@ -5,7 +5,7 @@ EventBridge to one Lambda processor for schema validation, normalization, explai
 triage, duplicate suppression, and minimal SNS escalation. It accompanies a Road to AWS
 Community Day Bolivia presentation and is suitable as a reproducible article companion.
 
-Current release: [`v0.1.0`](https://github.com/Sebasarabia/aws-security-hub-workflow/releases/tag/v0.1.0).
+Current release: [`v0.2.0`](https://github.com/Sebasarabia/aws-security-hub-workflow/releases/tag/v0.2.0).
 
 > **Educational sample:** This community project is not owned, supported, certified, or
 > endorsed by AWS. It is not production-ready, does not establish compliance, and must be
@@ -84,7 +84,8 @@ bundles exact runtime dependencies for Python 3.13/arm64 and writes a SHA-256 ch
 
 Deployment is deliberately separate from the quick start. Read
 [`docs/deployment.md`](docs/deployment.md), [`docs/security-design.md`](docs/security-design.md),
-and [`docs/costs-and-cleanup.md`](docs/costs-and-cleanup.md) first. Then build the package, copy `terraform/terraform.tfvars.example` to an ignored `.tfvars`, replace the example
+and [`docs/costs-and-cleanup.md`](docs/costs-and-cleanup.md) first. Then build the package,
+copy `terraform/terraform.tfvars.example` to an ignored `.tfvars`, replace the example
 account ID, inspect `terraform plan`, and apply manually only after approval. There is no
 deployment workflow or `make deploy` command.
 
