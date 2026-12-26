@@ -22,6 +22,8 @@ uv pip install \
   --link-mode copy
 # Console scripts are unused in Lambda and embed the build machine interpreter path.
 rm -rf "$STAGE/.lock" "$STAGE/bin"
+# Their hashes also appear in the RECORD files, which Lambda does not use.
+find "$STAGE" -path "*.dist-info/RECORD" -delete
 cp -R "$ROOT/src/finding_processor" "$STAGE/finding_processor"
 mkdir -p "$STAGE/config"
 cp "$ROOT/config/triage-policy.json" "$STAGE/config/triage-policy.json"

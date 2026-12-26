@@ -6,6 +6,10 @@ Notable changes to this project. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The Lambda package is identical no matter which folder it is built in.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added
