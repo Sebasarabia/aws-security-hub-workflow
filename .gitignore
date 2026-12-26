@@ -24,6 +24,15 @@ build/
 *.tfvars.json
 !terraform/terraform.tfvars.example
 crash.log
+# Maintainer-only planning, audit, and presentation notes. Kept locally, not published.
+/PLAN.md
+/TASKS.md
+/docs/audit-report.md
+/docs/blog-outline.md
+/docs/demo-runbook.md
+/docs/deployment-validation.md
+/docs/github-repository-settings.md
+/docs/talk-outline.md
 backend.hcl
 .terraformrc
 terraform.rc

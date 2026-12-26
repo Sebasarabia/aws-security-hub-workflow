@@ -2,7 +2,7 @@
 
 The minimum architecture is intentionally direct: two optional event families, separate
 rules, one Lambda, one ephemeral idempotency table, one SNS topic, one target-delivery
-DLQ, and CloudWatch observability. Every resource has a named runtime purpose.
+DLQ, one processing-failures queue, and CloudWatch observability. Every resource has a named runtime purpose.
 
 ```text
 OCSF event ─> OCSF adapter ─┐
@@ -10,7 +10,8 @@ OCSF event ─> OCSF adapter ─┐
 ASFF event ─> ASFF adapter ─┘                                  │
                           EventBridge delivery failure ─> DLQ   ├─> idempotency
                                                                ├─> decision log/metrics
-                                                               └─> minimal SNS (ESCALATE)
+                                                               ├─> minimal SNS (ESCALATE)
+                                                               └─> failure ─> SQS (after retries)
 ```
 
 Direct delivery suits one quick consumer and a teaching workflow. Insert an SQS queue

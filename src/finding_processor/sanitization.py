@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 
@@ -14,9 +15,28 @@ def sanitize_text(value: object, *, max_length: int) -> str:
     """Preserve international text while removing log-forging controls/newlines."""
     if value is None:
         return ""
-    text = unicodedata.normalize("NFC", str(value))
+    # Lone surrogates are valid JSON escapes but cannot be encoded as UTF-8 downstream.
+    text = str(value).encode("utf-8", "replace").decode("utf-8")
+    text = unicodedata.normalize("NFC", text)
     text = _CONTROL.sub("", text.replace("\r", " ").replace("\n", " "))
     return _WHITESPACE.sub(" ", text).strip()[:max_length]
+
+
+def finite_number(value: object) -> float | None:
+    """Convert an untrusted scalar to a finite float, or None when it is not one."""
+    if isinstance(value, bool) or not isinstance(value, str | int | float):
+        return None
+    try:
+        number = float(value)
+    except (ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def bounded_score(value: object) -> float | None:
+    """Drop an out-of-range score: it is informational and must not discard a finding."""
+    number = finite_number(value)
+    return number if number is not None and 0 <= number <= 100 else None
 
 
 def mask_account_id(account_id: str | None) -> str:

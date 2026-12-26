@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: MIT-0
 locals {
   name = "${var.project_name}-${var.environment}"
+  # Also the Powertools metric dimension, so deployments never share a failure metric.
+  processor_name = "${local.name}-processor"
+  alarm_actions  = setunion(var.alarm_action_arns, aws_sns_topic.alarms[*].arn)
   common_tags = merge(var.additional_tags, {
-    Project     = "aws-security-hub-workflow"
+    Project     = var.project_name
     Environment = var.environment
     ManagedBy   = "Terraform"
     Purpose     = "EducationalReference"

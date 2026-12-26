@@ -33,8 +33,10 @@ def main() -> int:
     parser.add_argument("--topic-arn", required=True)
     parser.add_argument("--rule-name", required=True)
     parser.add_argument("--dlq-url", required=True)
+    parser.add_argument("--failure-queue-url", required=True)
     parser.add_argument("--region", default="us-east-1")
     parser.add_argument("--schema-mode", choices=("ocsf", "asff", "dual"), default="ocsf")
+    parser.add_argument("--workflow-disabled", action="store_true", help="expect a disabled rule")
     parser.add_argument("--package", type=Path)
     parser.add_argument("--lambda-timeout", type=int, default=30)
     parser.add_argument("--log-retention-days", type=int, default=30)
@@ -70,7 +72,7 @@ def main() -> int:
         "IDEMPOTENCY_EXPIRY_SECONDS": str(args.idempotency_expiry_seconds),
         "POWERTOOLS_LOG_LEVEL": args.log_level,
         "POWERTOOLS_METRICS_NAMESPACE": "SecurityHubWorkflow",
-        "POWERTOOLS_SERVICE_NAME": "finding-processor",
+        "POWERTOOLS_SERVICE_NAME": args.function_name,
         "TRIAGE_POLICY_PATH": "config/triage-policy.json",
     }
     require(
@@ -110,25 +112,28 @@ def main() -> int:
         require(topic.get("SubscriptionsConfirmed") == "0", "unexpected SNS subscription exists")
 
     rule = events.describe_rule(Name=args.rule_name)
-    require(rule.get("State") == "ENABLED", "EventBridge rule is disabled")
+    expected_state = "DISABLED" if args.workflow_disabled else "ENABLED"
+    require(rule.get("State") == expected_state, f"EventBridge rule is not {expected_state.lower()}")
     pattern = json.loads(rule["EventPattern"])
-    expected_types = {
-        "ocsf": {"Findings Imported V2"},
-        "asff": {"Security Hub Findings - Imported"},
-        "dual": {"Findings Imported V2", "Security Hub Findings - Imported"},
+    detail_types = {
+        "ocsf": "Findings Imported V2",
+        "asff": "Security Hub Findings - Imported",
     }
-    detail_types = pattern.get("detail-type", [])
-    require(pattern.get("source") == ["aws.securityhub"], "unexpected EventBridge source")
+    families = tuple(detail_types) if args.schema_mode == "dual" else (args.schema_mode,)
+    family = next((name for name in families if args.rule_name.endswith(f"-{name}-findings")), None)
+    require(family is not None, "rule name does not belong to the schema mode")
     require(
-        isinstance(detail_types, list)
-        and len(detail_types) == 1
-        and detail_types[0] in expected_types[args.schema_mode],
-        "unexpected EventBridge event type",
+        pattern == {"source": ["aws.securityhub"], "detail-type": [detail_types[str(family)]]},
+        "unexpected EventBridge event pattern",
     )
     targets = events.list_targets_by_rule(Rule=args.rule_name)["Targets"]
     require(len(targets) == 1, "EventBridge rule must have exactly one target")
     target = targets[0]
     require(target.get("Arn") == lambda_cfg.get("FunctionArn"), "unexpected EventBridge target")
+    require(
+        not {"Input", "InputPath", "InputTransformer"} & target.keys(),
+        "EventBridge target rewrites the event",
+    )
     require(
         target.get("RetryPolicy", {}).get("MaximumEventAgeInSeconds") == args.event_maximum_age,
         "bad event age",
@@ -146,25 +151,47 @@ def main() -> int:
     queue_statements = statements(queue_policy)
     require(len(queue_statements) == 1, "unexpected SQS queue policy statement count")
     queue_statement = queue_statements[0]
+    require(queue_statement.get("Effect") == "Allow", "DLQ policy does not allow delivery")
+    require(queue_statement.get("Resource") == queue.get("QueueArn"), "bad DLQ policy resource")
     require(queue_statement.get("Principal") == {"Service": "events.amazonaws.com"}, "bad DLQ principal")
     require(queue_statement.get("Action") == "sqs:SendMessage", "bad DLQ action")
     source_arns = queue_statement.get("Condition", {}).get("ArnEquals", {}).get("aws:SourceArn", [])
     source_arns = source_arns if isinstance(source_arns, list) else [source_arns]
-    require(rule.get("Arn") in source_arns, "DLQ policy is not restricted to the rule")
+    require(rule.get("Arn") in source_arns, "DLQ policy does not cover the rule")
+    require(len(source_arns) == len(families), "DLQ policy allows unexpected rules")
+
+    failure_queue = sqs.get_queue_attributes(QueueUrl=args.failure_queue_url, AttributeNames=["All"])[
+        "Attributes"
+    ]
+    require(failure_queue.get("SqsManagedSseEnabled") == "true", "failure queue encryption is disabled")
+    require(failure_queue.get("ApproximateNumberOfMessages") == "0", "processing-failure queue is not empty")
+    invoke_config = lambda_client.get_function_event_invoke_config(FunctionName=args.function_name)
+    require(
+        invoke_config.get("DestinationConfig", {}).get("OnFailure", {}).get("Destination")
+        == failure_queue.get("QueueArn"),
+        "failed Lambda events are not retained",
+    )
+    require(invoke_config.get("MaximumRetryAttempts") == 2, "unexpected Lambda retry count")
+    require(invoke_config.get("MaximumEventAgeInSeconds") == 21600, "unexpected Lambda event age")
 
     function_policy = json.loads(lambda_client.get_policy(FunctionName=args.function_name)["Policy"])
     invoke_statements = statements(function_policy)
-    require(len(invoke_statements) == 1, "unexpected Lambda resource-policy statement count")
-    invoke = invoke_statements[0]
-    require(invoke.get("Principal") == {"Service": "events.amazonaws.com"}, "bad Lambda principal")
-    require(invoke.get("Action") == "lambda:InvokeFunction", "bad Lambda invoke action")
     require(
-        invoke.get("Condition", {}).get("ArnLike", {}).get("AWS:SourceArn") == rule.get("Arn"),
-        "Lambda permission is not restricted to the rule",
+        len(invoke_statements) == len(families),
+        "unexpected Lambda resource-policy statement count",
     )
+    invoke_sources = []
+    for invoke in invoke_statements:
+        require(invoke.get("Effect") == "Allow", "Lambda permission does not allow invocation")
+        require(invoke.get("Principal") == {"Service": "events.amazonaws.com"}, "bad Lambda principal")
+        require(invoke.get("Action") == "lambda:InvokeFunction", "bad Lambda invoke action")
+        invoke_sources.append(invoke.get("Condition", {}).get("ArnLike", {}).get("AWS:SourceArn"))
+    require(all(invoke_sources), "Lambda permission is not restricted to a rule")
+    require(rule.get("Arn") in invoke_sources, "Lambda permission does not cover the rule")
 
     role_name = lambda_cfg["Role"].rsplit("/", maxsplit=1)[-1]
     role_policy = iam.get_role_policy(RoleName=role_name, PolicyName=role_name)["PolicyDocument"]
+    can_retain_failures = False
     for statement in statements(role_policy):
         actions = statement.get("Action", [])
         actions = actions if isinstance(actions, list) else [actions]
@@ -172,6 +199,12 @@ def main() -> int:
         resources = resources if isinstance(resources, list) else [resources]
         require(all("*" not in action for action in actions), "wildcard IAM action detected")
         require("*" not in resources, "wildcard IAM resource detected")
+        can_retain_failures |= (
+            statement.get("Effect") == "Allow"
+            and "sqs:SendMessage" in actions
+            and failure_queue.get("QueueArn") in resources
+        )
+    require(can_retain_failures, "Lambda role cannot write to the processing-failure queue")
 
     log_groups = logs.describe_log_groups(logGroupNamePrefix=f"/aws/lambda/{args.function_name}", limit=1)[
         "logGroups"
@@ -187,25 +220,53 @@ def main() -> int:
     )
 
     resource_prefix = args.function_name.removesuffix("-processor")
+    function = {"FunctionName": args.function_name}
     expected_alarms = {
-        f"{resource_prefix}-lambda-errors",
-        f"{resource_prefix}-lambda-throttles",
-        f"{resource_prefix}-dlq-visible",
-        f"{resource_prefix}-notification-failures",
+        "lambda-errors": ("AWS/Lambda", "Errors", function),
+        "lambda-throttles": ("AWS/Lambda", "Throttles", function),
+        "failure-destination-errors": ("AWS/Lambda", "DestinationDeliveryFailures", function),
+        "dlq-visible": (
+            "AWS/SQS",
+            "ApproximateNumberOfMessagesVisible",
+            {"QueueName": args.dlq_url.rsplit("/", maxsplit=1)[-1]},
+        ),
+        "processing-failures-visible": (
+            "AWS/SQS",
+            "ApproximateNumberOfMessagesVisible",
+            {"QueueName": args.failure_queue_url.rsplit("/", maxsplit=1)[-1]},
+        ),
+        "notification-failures": (
+            "SecurityHubWorkflow",
+            "NotificationFailures",
+            {"service": args.function_name},
+        ),
     }
-    alarms = cloudwatch.describe_alarms(AlarmNamePrefix=f"{resource_prefix}-")
-    actual_alarms = {alarm["AlarmName"] for alarm in alarms["MetricAlarms"]}
-    require(expected_alarms <= actual_alarms, "one or more required alarms are absent")
+    response = cloudwatch.describe_alarms(AlarmNamePrefix=f"{resource_prefix}-")
+    alarms = {alarm["AlarmName"]: alarm for alarm in response["MetricAlarms"]}
+    stack_alarms = []
+    for suffix, expected in expected_alarms.items():
+        alarm = alarms.get(f"{resource_prefix}-{suffix}")
+        require(alarm is not None, "one or more required alarms are absent")
+        alarm = alarm or {}
+        dimensions = {item["Name"]: item["Value"] for item in alarm.get("Dimensions", [])}
+        require(
+            (alarm.get("Namespace"), alarm.get("MetricName"), dimensions) == expected,
+            f"{suffix} alarm watches the wrong metric",
+        )
+        stack_alarms.append(alarm)
+    alarms_notify = all(alarm.get("ActionsEnabled") and alarm.get("AlarmActions") for alarm in stack_alarms)
+    package_status = "package_verified" if args.package else "package_not_checked"
 
     print(
         json.dumps(
             {
-                "alarms": "verified",
+                "alarms": "present_with_actions" if alarms_notify else "present_without_actions",
                 "dlq": "empty_and_restricted",
                 "dynamodb": "active_encrypted_ttl_enabled_pitr_disabled",
-                "eventbridge": "enabled_single_restricted_target",
+                "eventbridge": f"{expected_state.lower()}_single_restricted_target",
+                "failure_queue": "empty_and_connected",
                 "iam": "no_wildcard_actions_or_resources",
-                "lambda": "active_python3.13_arm64_package_verified",
+                "lambda": f"active_python3.13_arm64_{package_status}",
                 "logs": "retention_verified",
                 "sns": "encryption_verified",
             },

@@ -3,8 +3,7 @@
 SPDX-License-Identifier: MIT-0
 
 Initial verification: **2026-08-29**. Focused version/provider recheck:
-**2026-09-26**. Sources were limited to the authoritative sources requested for this
-project. The notes paraphrase rather than reproduce the sources.
+**2026-09-26**. These notes paraphrase the official sources listed at the end.
 
 ## Terminology and event contracts
 
@@ -30,19 +29,17 @@ project. The notes paraphrase rather than reproduce the sources.
   **Python 3.13** remains selected: it runs on Amazon Linux 2023, is supported into
   2029, and is compatible with all pinned dependencies. A preview runtime is not
   appropriate for this reference.
-- Powertools for AWS Lambda (Python) **3.35.0** is selected. Its official release and
+- Powertools for AWS Lambda (Python) **3.42.1** is selected. Its official release and
   current documentation retain Logger, EMF Metrics, Pydantic-based validation, and
   DynamoDB idempotency capabilities used here.
-- Runtime pins were refreshed to Boto3 1.43.103 and Pydantic 2.13.5. Dependency
-  resolution confirms Pydantic Core 2.46.5 as the compatible exact pin.
-- Runtime dependencies are exact-pinned in `requirements.txt`, including Boto3.
-  The runtime-provided SDK is not relied upon.
+- Direct dependencies are exact-pinned in `pyproject.toml`, and `uv.lock` records every
+  transitive version and hash. The runtime-provided SDK is not relied upon.
 
 ## Terraform support
 
-AWS Provider 6.66.0 supports the standard resources proposed here:
+AWS Provider 6.66.0 supports the standard resources used here:
 `aws_cloudwatch_event_rule`, `aws_cloudwatch_event_target`, `aws_lambda_function`,
-`aws_lambda_permission`, `aws_iam_role`, `aws_iam_role_policy`,
+`aws_lambda_function_event_invoke_config`, `aws_lambda_permission`, `aws_iam_role`, `aws_iam_role_policy`,
 `aws_dynamodb_table`, `aws_sns_topic`, `aws_sqs_queue`, `aws_sqs_queue_policy`,
 `aws_cloudwatch_log_group`, and `aws_cloudwatch_metric_alarm`. No unsupported
 resource is required. AWS Provider 6.66.0 also supports
@@ -79,7 +76,7 @@ and asynchronous EMF metrics.
 GitHub recommends least-privilege explicit `GITHUB_TOKEN` permissions and complete
 commit-SHA pins because a full SHA is the immutable action reference. CI does not use
 `pull_request_target`, AWS credentials, or elevated fork permissions. Dependabot
-covers Actions and pip. A future deployment workflow should use OIDC and a protected
+covers Actions, uv, and Terraform. A future deployment workflow should use OIDC and a protected
 environment; none is active in version 1.
 
 As refreshed on 2026-09-26, the SHA-pinned actions are checkout 7.0.1, setup-python
@@ -87,8 +84,7 @@ As refreshed on 2026-09-26, the SHA-pinned actions are checkout 7.0.1, setup-pyt
 4.38.2. CodeQL v4 replaces the still-supported but December 2026-deprecated v3 line.
 Version comments match the immutable commits resolved from official GitHub release tags.
 Branch protection, secret scanning, push protection, Dependabot alerts/security updates,
-and private vulnerability reporting were enabled and verified through the authenticated
-GitHub API on 2026-08-29. Their intended configuration is recorded separately.
+and private vulnerability reporting are enabled on the repository.
 
 The March 2026 Trivy supply-chain incident affected mutable action/setup tags. CI
 therefore avoids the Trivy GitHub Action and installs standalone Trivy 0.74.0 after
@@ -104,8 +100,11 @@ removes mutable action indirection and makes the consumed binary explicit.
 - Severity alone is a routing demonstration, not organizational risk measurement.
 - Provider docs are JavaScript-rendered; the Registry release page and installed
   provider schema during `terraform init` are the final validation authorities.
-- Account ownership metadata was not available, so the license names repository
-  contributors rather than AWS or an individual.
+- OCSF `status_id` and `severity_id` are normative and their text is a caption, so the
+  adapter accepts either. An unfamiliar status never hides a severe finding.
+- CloudWatch alarms cannot publish to a topic encrypted with `alias/aws/sns`, because its
+  AWS managed key policy cannot grant CloudWatch access. Alarms therefore use a separate
+  topic with a customer managed key, or an operator-supplied target.
 
 ## Official references
 
@@ -128,10 +127,12 @@ removes mutable action indirection and makes the consumed binary explicit.
 - [Security Hub CSPM regional limits](https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-regions.html)
 - [Security Hub CSPM endpoints](https://docs.aws.amazon.com/general/latest/gr/sechub.html)
 - [EventBridge retry policy](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html)
+- [Lambda records of asynchronous invocations](https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-retain-records.html)
+- [Encrypted SNS topics and AWS services](https://repost.aws/knowledge-center/encrypted-sns-topic-receives-no-notification)
 - [EventBridge target DLQs](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html)
 - [SNS key management](https://docs.aws.amazon.com/sns/latest/dg/sns-key-management.html)
 - [Powertools Python documentation](https://docs.powertools.aws.dev/lambda/python/latest/)
-- [Powertools Python 3.35.0 release](https://github.com/aws-powertools/powertools-lambda-python/releases/tag/v3.35.0)
+- [Powertools Python 3.42.1 release](https://github.com/aws-powertools/powertools-lambda-python/releases/tag/v3.42.1)
 - [GitHub Actions secure use reference](https://docs.github.com/en/actions/reference/security/secure-use)
 - [CodeQL Action changelog](https://github.com/github/codeql-action/blob/main/CHANGELOG.md)
 - [GitHub ruleset rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)

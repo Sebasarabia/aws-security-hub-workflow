@@ -3,7 +3,8 @@
 Prices and regional availability change; use current AWS pricing pages before deploying.
 This stack can incur Lambda invocation/compute, EventBridge events, DynamoDB on-demand
 requests/storage, SNS publication/delivery, SQS requests/storage, and CloudWatch logs,
-metrics, and alarms. Optional existing customer-managed KMS keys have request/key costs;
+metrics, and alarms. `create_alarm_topic` adds one customer-managed KMS key, billed monthly until its deletion
+is scheduled. Optional existing customer-managed KMS keys have request/key costs;
 future S3 records would add storage/request/lifecycle costs.
 
 Security Hub, Security Hub CSPM, GuardDuty, Inspector, Macie, and AWS Config can create
@@ -25,7 +26,7 @@ Current official pages: [Security Hub](https://aws.amazon.com/security-hub/prici
 
 1. In the same working directory/backend, review `terraform plan -destroy`, obtain
    approval, and manually run `terraform destroy` for state-managed resources.
-2. Verify the SNS topic, Lambda, both possible EventBridge rules, SQS DLQ, DynamoDB table,
+2. Verify the SNS topic, Lambda, both possible EventBridge rules, both SQS queues, DynamoDB table,
    alarms, and explicit log group are gone in the selected Region.
 3. Inspect resources created manually, including topic subscriptions and any synthetic
    findings. Suppress/archive custom CSPM synthetic findings according to current service

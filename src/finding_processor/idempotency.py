@@ -7,13 +7,14 @@ import hashlib
 from collections.abc import Callable
 from typing import Any
 
-from finding_processor.models import NormalizedFinding
+from finding_processor.models import DecisionType, NormalizedFinding
 
 
-def idempotency_key(finding: NormalizedFinding) -> str:
+def idempotency_key(finding: NormalizedFinding, decision: DecisionType) -> str:
+    """Identify one finding update; a changed decision is new work, not a duplicate."""
     updated = finding.updated_at.isoformat() if finding.updated_at else "NO_UPDATED_AT"
     workflow = finding.workflow_status or "NO_WORKFLOW_STATUS"
-    raw = "|".join((finding.schema_family.value, finding.finding_id, updated, workflow))
+    raw = "|".join((finding.schema_family.value, finding.finding_id, updated, workflow, decision.value))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 

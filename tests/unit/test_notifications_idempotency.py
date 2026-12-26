@@ -65,10 +65,11 @@ def test_product_allowlist() -> None:
 
 
 def test_key_update_and_missing_fields() -> None:
-    first = idempotency_key(sample())
-    assert first == idempotency_key(sample())
-    assert first != idempotency_key(sample(workflow_status="NOTIFIED"))
-    assert idempotency_key(sample(updated_at=None, workflow_status=None))
+    first = idempotency_key(sample(), DecisionType.ESCALATE)
+    assert first == idempotency_key(sample(), DecisionType.ESCALATE)
+    assert first != idempotency_key(sample(workflow_status="NOTIFIED"), DecisionType.ESCALATE)
+    assert first != idempotency_key(sample(), DecisionType.IGNORE)
+    assert idempotency_key(sample(updated_at=None, workflow_status=None), DecisionType.ESCALATE)
 
 
 def test_local_first_duplicate_and_updated() -> None:

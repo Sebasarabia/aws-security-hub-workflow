@@ -9,6 +9,11 @@ output "sns_topic_arn" {
   value       = aws_sns_topic.escalation.arn
 }
 
+output "alarm_topic_arn" {
+  description = "Operations alarm SNS topic ARN, or null when create_alarm_topic is false."
+  value       = one(aws_sns_topic.alarms[*].arn)
+}
+
 output "idempotency_table_name" {
   description = "Ephemeral Powertools idempotency table name."
   value       = aws_dynamodb_table.idempotency.name
@@ -24,3 +29,7 @@ output "eventbridge_dlq_url" {
   value       = aws_sqs_queue.eventbridge_dlq.url
 }
 
+output "processing_failures_queue_url" {
+  description = "SQS URL for findings that exhausted their Lambda retries."
+  value       = aws_sqs_queue.processing_failures.url
+}

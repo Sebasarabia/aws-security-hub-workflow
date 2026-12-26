@@ -24,4 +24,4 @@ Likelihood is qualitative and context-dependent; no numeric risk score is implie
 | Synthetic/real confusion | Medium / Medium | explicit flags, invented IDs, runbook wording | decision fields | presenter error; demo review |
 | Accidental remediation | Low / High | no code, target access, or IAM permissions | policy/IaC review | future changes; ADR and tests |
 | Delivery failure | Medium / Medium | bounded retry and target DLQ | DLQ/error alarms | manual replay required; operations docs |
-| Application failure | Medium / Medium | safe exception, Lambda/custom alarms | error/processing metrics | EventBridge DLQ does not capture it; troubleshooting |
+| Application failure | Medium / Medium | safe exception, retries, retained failed events | error metrics, failure-queue alarm | manual replay within 14 days; raw events in SQS; troubleshooting |

@@ -3,4 +3,6 @@ aws_region              = "us-east-1"
 allowed_aws_account_ids = ["000000000000"] # Replace before deployment.
 environment             = "demo"
 finding_schema_mode     = "ocsf"
+workflow_enabled        = true
 log_level               = "INFO"
+create_alarm_topic      = true # Adds a KMS key charge; subscribe to the topic after apply.
