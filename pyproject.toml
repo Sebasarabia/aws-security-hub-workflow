@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools==84.0.0"]
+requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -9,9 +9,19 @@ description = "Educational Security Hub finding workflow"
 requires-python = ">=3.13,<3.14"
 license = "MIT-0"
 dependencies = [
-  "aws-lambda-powertools==3.35.0",
-  "boto3==1.43.103",
-  "pydantic==2.13.5",
+  "aws-lambda-powertools==3.42.1",
+  "boto3==1.45.5",
+  "pydantic==2.14.4",
+]
+
+[dependency-groups]
+dev = [
+  "mypy==2.5.0",
+  "pip-audit==2.10.1",
+  "pytest==9.2.0",
+  "pytest-cov==7.1.0",
+  "ruff==0.17.8",
+  "types-boto3-sns==1.44.0",
 ]
 
 [tool.setuptools]

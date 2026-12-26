@@ -29,13 +29,11 @@ Initial verification: **2026-08-29**. Focused version/provider recheck:
   **Python 3.13** remains selected: it runs on Amazon Linux 2023, is supported into
   2029, and is compatible with all pinned dependencies. A preview runtime is not
   appropriate for this reference.
-- Powertools for AWS Lambda (Python) **3.35.0** is selected. Its official release and
+- Powertools for AWS Lambda (Python) **3.42.1** is selected. Its official release and
   current documentation retain Logger, EMF Metrics, Pydantic-based validation, and
   DynamoDB idempotency capabilities used here.
-- Runtime pins were refreshed to Boto3 1.43.103 and Pydantic 2.13.5. Dependency
-  resolution confirms Pydantic Core 2.46.5 as the compatible exact pin.
-- Runtime dependencies are exact-pinned in `requirements.txt`, including Boto3.
-  The runtime-provided SDK is not relied upon.
+- Direct dependencies are exact-pinned in `pyproject.toml`, and `uv.lock` records every
+  transitive version and hash. The runtime-provided SDK is not relied upon.
 
 ## Terraform support
 
@@ -78,7 +76,7 @@ and asynchronous EMF metrics.
 GitHub recommends least-privilege explicit `GITHUB_TOKEN` permissions and complete
 commit-SHA pins because a full SHA is the immutable action reference. CI does not use
 `pull_request_target`, AWS credentials, or elevated fork permissions. Dependabot
-covers Actions and pip. A future deployment workflow should use OIDC and a protected
+covers Actions, uv, and Terraform. A future deployment workflow should use OIDC and a protected
 environment; none is active in version 1.
 
 As refreshed on 2026-09-26, the SHA-pinned actions are checkout 7.0.1, setup-python
@@ -134,7 +132,7 @@ removes mutable action indirection and makes the consumed binary explicit.
 - [EventBridge target DLQs](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html)
 - [SNS key management](https://docs.aws.amazon.com/sns/latest/dg/sns-key-management.html)
 - [Powertools Python documentation](https://docs.powertools.aws.dev/lambda/python/latest/)
-- [Powertools Python 3.35.0 release](https://github.com/aws-powertools/powertools-lambda-python/releases/tag/v3.35.0)
+- [Powertools Python 3.42.1 release](https://github.com/aws-powertools/powertools-lambda-python/releases/tag/v3.42.1)
 - [GitHub Actions secure use reference](https://docs.github.com/en/actions/reference/security/secure-use)
 - [CodeQL Action changelog](https://github.com/github/codeql-action/blob/main/CHANGELOG.md)
 - [GitHub ruleset rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)

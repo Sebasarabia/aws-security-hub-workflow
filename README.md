@@ -45,7 +45,7 @@ subscriptions; archive raw findings; generate attack traffic; or perform remedia
 
 ## Prerequisites
 
-- Python 3.13, `make`, and `zip` for local work
+- Python 3.13, [uv](https://docs.astral.sh/uv/), `make`, and `zip` for local work
 - Terraform 1.10–1.x, TFLint, Trivy, and Node.js/`npx` for the full check
 - Only for deployment: an AWS account/Region where the chosen capability is already
   enabled, a preconfigured identity, and an explicit account allowlist
