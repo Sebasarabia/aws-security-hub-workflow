@@ -9,8 +9,8 @@ description = "Educational Security Hub finding workflow"
 requires-python = ">=3.13,<3.14"
 license = "MIT-0"
 dependencies = [
-  "aws-lambda-powertools==3.42.1",
-  "boto3==1.45.5",
+  "aws-lambda-powertools==3.42.2",
+  "boto3==1.45.7",
   "pydantic==2.14.4",
 ]
 
